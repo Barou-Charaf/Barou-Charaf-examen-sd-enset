@@ -1,0 +1,13 @@
+# Liste blanche : ne jamais envoyer les secrets ou le rapport au moteur Docker.
+**
+!Dockerfile
+!*-service/
+*-service/**
+!*-service/target/
+*-service/target/**
+!*-service/target/*-0.0.1-SNAPSHOT.jar
+!config-repo/
+config-repo/**
+!config-repo/*.yml
+**/.env
+**/.env.*

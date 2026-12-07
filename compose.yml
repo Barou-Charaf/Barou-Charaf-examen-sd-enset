@@ -1,0 +1,155 @@
+name: examinsd-compose
+
+x-java: &java
+  restart: unless-stopped
+  init: true
+  environment: &java-env
+    CONFIG_SERVER_URL: http://config-service:8888
+    EUREKA_URL: http://discovery-service:8761/eureka/
+    JAVA_TOOL_OPTIONS: -Xms64m -Xmx384m
+  healthcheck: &java-health
+    test: [CMD-SHELL, 'wget -q -O - http://127.0.0.1:$${SERVER_PORT}/actuator/health | grep -q ''"status":"UP"''']
+    interval: 10s
+    timeout: 5s
+    start_period: 60s
+    retries: 60
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: beneficiaries
+      POSTGRES_USER: beneficiaries
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Définir DB_PASSWORD ou utiliser scripts/deploy-local.sh}
+    volumes: [beneficiaries-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U beneficiaries -d beneficiaries]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  transfers-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: transfers
+      POSTGRES_USER: transfers
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Définir DB_PASSWORD}
+    volumes: [transfers-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U transfers -d transfers]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  axonserver:
+    image: docker.axoniq.io/axoniq/axonserver:2025.2.0
+    restart: unless-stopped
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
+      AXONIQ_AXONSERVER_PORT: "8124"
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx512m
+    volumes: [axon-data:/axonserver/data, axon-events:/axonserver/events]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8024/actuator/health]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 60
+  config-service:
+    <<: *java
+    image: examinsd/config-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: config-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8888"
+      CONFIG_REPO_LOCATIONS: file:/app/config-repo/
+  discovery-service:
+    <<: *java
+    image: examinsd/discovery-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: discovery-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8761"
+    depends_on:
+      config-service: {condition: service_healthy}
+  beneficiary-service:
+    <<: *java
+    image: examinsd/beneficiary-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: beneficiary-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8081"
+      DB_URL: jdbc:postgresql://postgres:5432/beneficiaries
+      DB_USERNAME: beneficiaries
+      DB_PASSWORD: ${DB_PASSWORD:?Définir DB_PASSWORD}
+      AXON_SERVERS: axonserver:8124
+    depends_on:
+      config-service: {condition: service_healthy}
+      discovery-service: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      axonserver: {condition: service_healthy}
+  transfer-service:
+    <<: *java
+    image: examinsd/transfer-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: transfer-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8082"
+      DB_URL: jdbc:postgresql://transfers-postgres:5432/transfers
+      DB_USERNAME: transfers
+      DB_PASSWORD: ${DB_PASSWORD:?Définir DB_PASSWORD}
+      AXON_SERVERS: axonserver:8124
+    depends_on:
+      beneficiary-service: {condition: service_healthy}
+      transfers-postgres: {condition: service_healthy}
+      axonserver: {condition: service_healthy}
+  chat-bot-service:
+    <<: *java
+    image: examinsd/chat-bot-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: chat-bot-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8083"
+      BENEFICIARY_MCP_URL: http://beneficiary-service:8081
+      TRANSFER_MCP_URL: http://transfer-service:8082
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    depends_on:
+      beneficiary-service: {condition: service_healthy}
+      transfer-service: {condition: service_healthy}
+  gateway-service:
+    <<: *java
+    image: examinsd/gateway-service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {MODULE: gateway-service}
+    environment:
+      <<: *java-env
+      SERVER_PORT: "8080"
+    depends_on:
+      chat-bot-service: {condition: service_healthy}
+      discovery-service: {condition: service_healthy}
+  frontend:
+    image: examinsd/frontend:${IMAGE_TAG:-local}
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-18080}:80"]
+    depends_on:
+      gateway-service: {condition: service_healthy}
+
+volumes:
+  beneficiaries-data:
+  transfers-data:
+  axon-data:
+  axon-events:
