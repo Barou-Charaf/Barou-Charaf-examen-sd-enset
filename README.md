@@ -79,3 +79,19 @@ Le contrôle vérifie les six états de santé, la configuration distante, les c
 inscriptions Eureka, les lectures via la Gateway et, avec l'option, la conservation
 des réponses 201, 204, 400 et 409. Les tests métier Maven utilisent H2 et ne nécessitent
 ni Config Server, ni Eureka, ni Axon Server.
+
+## Tester manuellement avec Swagger UI
+
+- Bénéficiaires : http://localhost:8081/swagger-ui/index.html
+- Virements : http://localhost:8082/swagger-ui/index.html
+- OpenAPI JSON : `/v3/api-docs` sur chacun de ces deux ports.
+
+Dans une opération, cliquer **Try it out**, adapter le JSON puis **Execute**.
+Créer d'abord un bénéficiaire ; copier l'UUID retourné dans `beneficiaryId` du
+POST virement. Les exemples préremplis sont valides, sauf cet UUID à remplacer.
+Créer un virement de 150 DH, consulter son état PENDING, puis utiliser PATCH
+avec EXECUTED. Un second changement doit retourner 409. Un montant de 100 DH
+doit retourner 400. Patienter brièvement si la projection n'est pas encore à jour.
+Pour les captures, garder visibles le corps de la requête, le code HTTP et le
+corps de réponse. Les interfaces Swagger utilisent directement leur service ;
+les routes métier de la Gateway restent disponibles sur le port 8080.
