@@ -1,8 +1,9 @@
 # POC bancaire distribué — ENSET
 
 Java 17, Maven, Spring Boot 3.5.16, Spring Cloud 2025.0.3 et Axon 4.12.3.
-Les bénéficiaires et virements sont implémentés. Le chatbot utilise MCP en lecture seule ; le frontend reste
-à réaliser. Eureka, Config Server et la Gateway sont activés.
+Les bénéficiaires et virements sont implémentés. Le chatbot utilise MCP en lecture seule.
+L'interface React permet de gérer les opérations et de consulter l'assistant via
+la Gateway. Eureka, Config Server et la Gateway sont activés.
 
 ## Démarrer toute la pile locale
 
@@ -37,6 +38,24 @@ pas le mot de passe de la base ni la clé OpenAI avec ce lanceur.
 - Gateway : `http://localhost:8080/api/beneficiaries` et `/api/transfers`.
 - Services directs : bénéficiaires 8081, virements 8082, chatbot 8083.
 - Axon : interface 18024, gRPC 18124. PostgreSQL : 15432 et 15433.
+
+## Interface React
+
+Une fois la pile backend démarrée, ouvrir un deuxième terminal :
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Interface : http://localhost:5173. Le serveur de développement transmet `/api`
+à la Gateway sur le port 8080. Aucune clé OpenAI n'est requise dans le frontend.
+Voir [le guide de l'interface](frontend/README.md) pour les tests, les limites et
+la prévisualisation du build. Le lanceur Python démarre les services Java ; le
+frontend se lance séparément.
+
+## Fonctionnement des services techniques
 
 Config Server utilise le profil `native` et lit `config-repo/`. Le lanceur fournit
 un chemin absolu ; les valeurs par défaut couvrent un démarrage Maven depuis la
