@@ -1,0 +1,38 @@
+name: examinsd-local
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: beneficiaries
+      POSTGRES_USER: beneficiaries
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Lancer le script run-docker.sh pour initialiser le secret local}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - beneficiaries-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beneficiaries -d beneficiaries"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  axonserver:
+    image: docker.axoniq.io/axoniq/axonserver:2025.2.0
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_HOSTNAME: localhost
+      AXONIQ_AXONSERVER_PORT: "18124"
+    ports:
+      - "127.0.0.1:18124:18124"
+      - "127.0.0.1:18024:8024"
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8024/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+volumes:
+  beneficiaries-data:
+  axon-data:
+  axon-events:
