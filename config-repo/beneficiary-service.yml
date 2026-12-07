@@ -1,4 +1,11 @@
 spring:
+  ai:
+    mcp:
+      server:
+        name: beneficiary-service
+        version: 1.0.0
+        type: SYNC
+        protocol: STREAMABLE
   application:
     name: beneficiary-service
   datasource:

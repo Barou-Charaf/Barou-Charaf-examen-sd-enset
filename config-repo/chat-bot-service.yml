@@ -1,6 +1,18 @@
 spring:
   application:
     name: chat-bot-service
+  ai:
+    mcp:
+      client:
+        name: banking-chatbot
+        type: SYNC
+        request-timeout: 15s
+        streamable-http:
+          connections:
+            beneficiaries:
+              url: ${BENEFICIARY_MCP_URL:http://localhost:8081}
+            transfers:
+              url: ${TRANSFER_MCP_URL:http://localhost:8082}
 server:
   port: 8083
 management:
@@ -8,3 +20,8 @@ management:
     web:
       exposure:
         include: health,info
+chat:
+  model: ${OPENAI_MODEL:gpt-4o-mini}
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

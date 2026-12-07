@@ -1,4 +1,11 @@
 spring:
+  ai:
+    mcp:
+      server:
+        name: transfer-service
+        version: 1.0.0
+        type: SYNC
+        protocol: STREAMABLE
   application:
     name: transfer-service
   datasource:

@@ -1,7 +1,7 @@
 # POC bancaire distribué — ENSET
 
 Java 17, Maven, Spring Boot 3.5.16, Spring Cloud 2025.0.3 et Axon 4.12.3.
-Les bénéficiaires et virements sont implémentés. Le chatbot et le frontend restent
+Les bénéficiaires et virements sont implémentés. Le chatbot utilise MCP en lecture seule ; le frontend reste
 à réaliser. Eureka, Config Server et la Gateway sont activés.
 
 ## Démarrer toute la pile locale
@@ -49,8 +49,7 @@ auprès d'Eureka. Le serveur Eureka ne s'enregistre pas lui-même.
 Les routes explicites de la Gateway utilisent `lb://beneficiary-service`,
 `lb://transfer-service` et `lb://chat-bot-service`. La découverte automatique de
 routes est désactivée par défaut : les endpoints administratifs des services ne
-sont pas exposés via ces routes. La route `/api/chat/**` est réservée à l'étape
-chatbot ; son backend n'a pas encore d'API conversationnelle.
+sont pas exposés via ces routes. La route `/api/chat/**` expose le chatbot en lecture seule.
 
 La propriété distante `info.configuration.source` apparaît dans `/actuator/info`
 des cinq clients et prouve le chargement de la configuration centralisée.
@@ -95,3 +94,8 @@ doit retourner 400. Patienter brièvement si la projection n'est pas encore à j
 Pour les captures, garder visibles le corps de la requête, le code HTTP et le
 corps de réponse. Les interfaces Swagger utilisent directement leur service ;
 les routes métier de la Gateway restent disponibles sur le port 8080.
+
+## Chatbot MCP
+
+Voir [le guide du chatbot](chat-bot-service/README.md) pour la clé OpenAI, Swagger,
+les requêtes et les limites. Vérification sans clé : `python3 scripts/check-mcp.py`.

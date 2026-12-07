@@ -68,7 +68,7 @@ def main():
             if name in ['beneficiary-service', 'transfer-service']:
                 db, db_port = ('beneficiaries', 15432) if name == 'beneficiary-service' else ('transfers', 15433)
                 env.update(DB_URL=f'jdbc:postgresql://localhost:{db_port}/{db}', DB_USERNAME=db, DB_PASSWORD=password)
-            # La clé n'est utile qu'au futur chatbot, jamais au serveur de configuration.
+            # La clé n'est utile qu'au chatbot, jamais au serveur de configuration.
             if name == 'chat-bot-service' and os.environ.get('OPENAI_API_KEY'):
                 env['OPENAI_API_KEY'] = os.environ['OPENAI_API_KEY']
             with (logs / f'{name}.log').open('w') as output:
@@ -76,7 +76,7 @@ def main():
                     str(ROOT / name / 'target' / f'{name}-0.0.1-SNAPSHOT.jar')], cwd=ROOT, env=env,
                     stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
             children.append((process, name, port))
-            if index < 2:
+            if index < 4:
                 wait_ready(process, name, port)
         for process, name, port in children[2:]:
             wait_ready(process, name, port)
