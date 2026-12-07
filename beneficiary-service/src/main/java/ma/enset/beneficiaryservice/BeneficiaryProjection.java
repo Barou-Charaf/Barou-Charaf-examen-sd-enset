@@ -13,6 +13,8 @@ public class BeneficiaryProjection {
     public BeneficiaryProjection(BeneficiaryRepository repository) { this.repository=repository; }
     @EventHandler @Transactional
     public void on(BeneficiaryCreated e) { repository.save(new BeneficiaryView(e)); }
+    @QueryHandler(queryName="beneficiary.exists")
+    public boolean exists(UUID id) { return repository.existsById(id); }
     @QueryHandler
     public BeneficiaryList handle(BeneficiaryQueries.All q) { return new BeneficiaryList(repository.findAll()); }
     @QueryHandler
