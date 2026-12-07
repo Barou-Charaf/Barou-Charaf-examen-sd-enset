@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: discovery-service
+server:
+  port: 8761
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
