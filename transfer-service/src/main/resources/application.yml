@@ -1,29 +1,7 @@
 spring:
   application:
     name: transfer-service
+  config:
+    import: "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:15433/transfers}
-    username: ${DB_USERNAME:transfers}
     password: ${DB_PASSWORD}
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: update
-server:
-  port: 8082
-axon:
-  axonserver:
-    servers: ${AXON_SERVERS:localhost:18124}
-  serializer:
-    general: jackson
-    events: jackson
-    messages: jackson
-  eventhandling:
-    processors:
-      transfer-projection:
-        mode: tracking
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info

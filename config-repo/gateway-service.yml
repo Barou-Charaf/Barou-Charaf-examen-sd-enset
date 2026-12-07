@@ -1,0 +1,20 @@
+server:
+  port: 8080
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: beneficiaries
+              uri: lb://beneficiary-service
+              predicates:
+                - Path=/api/beneficiaries,/api/beneficiaries/**
+            - id: transfers
+              uri: lb://transfer-service
+              predicates:
+                - Path=/api/transfers,/api/transfers/**
+            - id: chatbot
+              uri: lb://chat-bot-service
+              predicates:
+                - Path=/api/chat,/api/chat/**

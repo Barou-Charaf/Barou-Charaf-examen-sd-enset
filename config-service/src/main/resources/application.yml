@@ -1,8 +1,24 @@
 spring:
   application:
     name: config-service
+  profiles:
+    active: native
+  cloud:
+    config:
+      server:
+        accept-empty: false
+        native:
+          search-locations: ${CONFIG_REPO_LOCATIONS:file:./config-repo/,file:../config-repo/}
 server:
   port: 8888
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
 management:
   endpoints:
     web:

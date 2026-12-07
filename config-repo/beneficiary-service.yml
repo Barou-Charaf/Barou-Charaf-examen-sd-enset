@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: beneficiary-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/beneficiaries}
+    username: ${DB_USERNAME:beneficiaries}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+server:
+  port: 8081
+axon:
+  axonserver:
+    servers: ${AXON_SERVERS:localhost:18124}
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  eventhandling:
+    processors:
+      beneficiary-projection:
+        mode: tracking
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

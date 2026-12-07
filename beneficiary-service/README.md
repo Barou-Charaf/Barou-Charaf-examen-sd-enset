@@ -1,5 +1,10 @@
 # Service bénéficiaires
 
+Depuis l’étape 5, Config Server et Eureka doivent être démarrés avant ce service.
+Le lancement recommandé de toute la pile est `python3 scripts/run-local-stack.py`
+depuis la racine ; voir le [guide global](../README.md). Le lanceur propre au module
+reste utilisable lorsque les services techniques sont déjà actifs.
+
 Java 17, Spring Boot 3.5, Axon 4.12.3. Les événements sont conservés dans Axon Server ; PostgreSQL contient la projection et les tokens du processeur d'événements. Les agrégats sont reconstruits à partir des événements. La projection est asynchrone : après un POST réussi, un GET peut temporairement retourner 404.
 
 ## Démarrage recommandé : infrastructure Docker isolée

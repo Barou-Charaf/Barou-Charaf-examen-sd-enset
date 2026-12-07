@@ -1,10 +1,5 @@
 spring:
   application:
     name: chat-bot-service
-server:
-  port: 8083
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
+  config:
+    import: "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"

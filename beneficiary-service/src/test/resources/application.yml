@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: beneficiary-service
+  cloud:
+    config:
+      enabled: false
+eureka:
+  client:
+    enabled: false
+axon:
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  eventhandling:
+    processors:
+      beneficiary-projection:
+        mode: tracking

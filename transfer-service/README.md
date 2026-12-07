@@ -1,5 +1,10 @@
 # Service virements
 
+Depuis l’étape 5, Config Server et Eureka doivent être démarrés avant ce service.
+Le lancement recommandé de toute la pile est `python3 scripts/run-local-stack.py`
+depuis la racine ; voir le [guide global](../README.md). Le lanceur propre au module
+reste utilisable lorsque les services techniques sont déjà actifs.
+
 ## Démarrage
 
 Démarrer le service bénéficiaires à jour puis, depuis la racine :

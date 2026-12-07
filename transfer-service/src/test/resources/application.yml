@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: transfer-service
+  cloud:
+    config:
+      enabled: false
+eureka:
+  client:
+    enabled: false
+axon:
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  eventhandling:
+    processors:
+      transfer-projection:
+        mode: tracking
