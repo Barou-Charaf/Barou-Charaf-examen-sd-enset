@@ -8,6 +8,6 @@
 !*-service/target/*-0.0.1-SNAPSHOT.jar
 !config-repo/
 config-repo/**
-!config-repo/*.yml
+!config-repo/*.properties
 **/.env
 **/.env.*

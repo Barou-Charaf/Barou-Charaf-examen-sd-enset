@@ -5,13 +5,16 @@ services:
     environment:
       POSTGRES_DB: beneficiaries
       POSTGRES_USER: beneficiaries
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Lancer le script run-docker.sh pour initialiser le secret local}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Lancer le script run-docker.sh pour initialiser
+        le secret local}
     ports:
-      - "127.0.0.1:15432:5432"
+    - 127.0.0.1:15432:5432
     volumes:
-      - beneficiaries-data:/var/lib/postgresql/data
+    - beneficiaries-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U beneficiaries -d beneficiaries"]
+      test:
+      - CMD-SHELL
+      - pg_isready -U beneficiaries -d beneficiaries
       interval: 5s
       timeout: 3s
       retries: 30
@@ -22,33 +25,189 @@ services:
       POSTGRES_USER: transfers
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "127.0.0.1:15433:5432"
+    - 127.0.0.1:15433:5432
     volumes:
-      - transfers-data:/var/lib/postgresql/data
+    - transfers-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U transfers -d transfers"]
+      test:
+      - CMD-SHELL
+      - pg_isready -U transfers -d transfers
       interval: 5s
       timeout: 3s
       retries: 30
   axonserver:
     image: docker.axoniq.io/axoniq/axonserver:2025.2.0
     environment:
-      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_STANDALONE: 'true'
       AXONIQ_AXONSERVER_HOSTNAME: localhost
-      AXONIQ_AXONSERVER_PORT: "18124"
+      AXONIQ_AXONSERVER_PORT: '18124'
+      AXONIQ_AXONSERVER_ACCESSCONTROL_ENABLED: 'true'
+      AXONIQ_AXONSERVER_ACCESSCONTROL_SYSTEMTOKENFILE: /axonserver/config/system.token
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m
     ports:
-      - "127.0.0.1:18124:18124"
-      - "127.0.0.1:18024:8024"
+    - 127.0.0.1:18124:18124
+    - 127.0.0.1:18024:8024
     volumes:
-      - axon-data:/axonserver/data
-      - axon-events:/axonserver/events
+    - axon-data:/axonserver/data
+    - axon-events:/axonserver/events
+    - ../.local-secrets/axon-admin.token:/axonserver/config/system.token:ro
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8024/actuator/health"]
+      test:
+      - CMD
+      - curl
+      - -fsS
+      - http://localhost:8024/actuator/health
       interval: 5s
       timeout: 3s
       retries: 40
+  credits-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: credits
+      POSTGRES_USER: credits
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/init-local-env.py}
+    ports:
+    - 127.0.0.1:15434:5432
+    volumes:
+    - credits-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U credits -d credits
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  notifications-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/init-local-env.py}
+    ports:
+    - 127.0.0.1:15435:5432
+    volumes:
+    - notifications-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U notifications -d notifications
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  chatbot-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatbot
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/init-local-env.py}
+    ports:
+    - 127.0.0.1:15436:5432
+    volumes:
+    - chatbot-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U chatbot -d chatbot
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  keycloak-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/init-local-env.py}
+    ports:
+    - 127.0.0.1:15437:5432
+    volumes:
+    - keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U keycloak -d keycloak
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    ports:
+    - 127.0.0.1:19092:19092
+    environment:
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:SASL_PLAINTEXT,EXTERNAL:SASL_PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_SASL_ENABLED_MECHANISMS: PLAIN
+      KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL: PLAIN
+      KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG: org.apache.kafka.common.security.plain.PlainLoginModule
+        required username="ebank" password="${KAFKA_PASSWORD}" user_ebank="${KAFKA_PASSWORD}";
+      KAFKA_LISTENER_NAME_EXTERNAL_PLAIN_SASL_JAAS_CONFIG: org.apache.kafka.common.security.plain.PlainLoginModule
+        required user_ebank="${KAFKA_PASSWORD}";
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+      KAFKA_LOG_RETENTION_HOURS: '168'
+    volumes:
+    - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - bash -c "echo >/dev/tcp/localhost/9092"
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 20s
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command:
+    - start-dev
+    - --import-realm
+    restart: unless-stopped
+    ports:
+    - 127.0.0.1:8180:8080
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HEALTH_ENABLED: 'true'
+      JAVA_OPTS_APPEND: -Xms128m -Xmx384m
+    volumes:
+    - ../.local-run/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - bash -c 'exec 3<>/dev/tcp/localhost/9000; echo -e "GET /health/ready HTTP/1.0\r\n\r\n"
+        >&3; cat <&3 | grep -q UP'
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
 volumes:
-  transfers-data:
-  beneficiaries-data:
-  axon-data:
-  axon-events:
+  transfers-data: null
+  beneficiaries-data: null
+  axon-data: null
+  axon-events: null
+  credits-data: null
+  notifications-data: null
+  chatbot-data: null
+  keycloak-data: null
+  kafka-data: null
