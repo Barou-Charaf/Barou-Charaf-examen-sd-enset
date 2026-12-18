@@ -7,6 +7,7 @@
   <modules>
     <module>banking-common</module>
     <module>credit-service</module>
+    <module>notification-service</module>
     <module>beneficiary-service</module>
     <module>transfer-service</module>
     <module>chat-bot-service</module>
