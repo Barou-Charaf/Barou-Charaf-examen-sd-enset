@@ -1,0 +1,183 @@
+<div class="heading">
+  <div>
+    <span class="eyebrow">VOTRE QUOTIDIEN</span>
+    <h1>Bénéficiaires & virements</h1>
+    <p>Votre répertoire et vos opérations bancaires.</p>
+  </div>
+  <button class="secondary" (click)="load()">Actualiser</button>
+</div>
+@if(error()){
+<p class="notice error" role="alert">{{error()}}</p>
+}@if(message()){
+<p class="notice success" role="status">{{message()}}</p>
+}
+<div class="two-col">
+  <section class="panel">
+    <h2>Ajouter un bénéficiaire</h2>
+    <form #bf="ngForm" (ngSubmit)="createBeneficiary()">
+      <div class="form-row">
+        <label
+          >Prénom<input
+            name="firstName"
+            required
+            maxlength="100"
+            [(ngModel)]="b.firstName" /></label
+        ><label
+          >Nom<input
+            name="lastName"
+            required
+            maxlength="100"
+            [(ngModel)]="b.lastName"
+        /></label>
+      </div>
+      <label
+        >RIB (24 chiffres)<input
+          name="rib"
+          required
+          pattern="[0-9]{24}"
+          maxlength="24"
+          [(ngModel)]="b.rib" /></label
+      ><label
+        >Type<select name="personType" [(ngModel)]="b.personType">
+          <option value="PHYSICAL">Personne physique</option>
+          <option value="LEGAL">Personne morale</option>
+        </select></label
+      ><button class="primary" [disabled]="busy()||bf.invalid">
+        Ajouter le bénéficiaire
+      </button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Nouveau virement</h2>
+    <form #tf="ngForm" (ngSubmit)="createTransfer()">
+      <label
+        >Bénéficiaire<select
+          name="beneficiaryId"
+          required
+          [(ngModel)]="t.beneficiaryId"
+        >
+          <option value="">Choisir un bénéficiaire</option>
+          @for(x of beneficiaries();track x.id){
+          <option [value]="x.id">{{x.firstName}} {{x.lastName}}</option>
+          }
+        </select></label
+      ><label
+        >RIB source<input
+          name="sourceRib"
+          required
+          pattern="[0-9]{24}"
+          maxlength="24"
+          [(ngModel)]="t.sourceRib"
+      /></label>
+      <div class="form-row">
+        <label
+          >Montant (MAD)<input
+            name="amount"
+            required
+            type="number"
+            min="100.01"
+            max="10000"
+            step="0.01"
+            [(ngModel)]="t.amount" /></label
+        ><label
+          >Type<select name="type" [(ngModel)]="t.type">
+            <option value="NORMAL">Normal</option>
+            <option value="INSTANT">Instantané</option>
+          </select></label
+        >
+      </div>
+      <label
+        >Description<input
+          name="description"
+          required
+          maxlength="500"
+          [(ngModel)]="t.description" /></label
+      ><button class="primary" [disabled]="busy()||tf.invalid">
+        Créer le virement
+      </button>
+    </form>
+  </section>
+</div>
+<section class="panel">
+  <h2>Répertoire</h2>
+  <label class="search"
+    >Rechercher<input [(ngModel)]="search" placeholder="Nom ou RIB"
+  /></label>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Bénéficiaire</th>
+          <th>RIB</th>
+          <th>Type</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for(x of filtered();track x.id){
+        <tr>
+          <td>
+            <strong>{{x.firstName}} {{x.lastName}}</strong
+            ><small>{{x.id}}</small>
+          </td>
+          <td class="reference">{{x.rib}}</td>
+          <td>
+            {{x.personType==='PHYSICAL'?'Personne physique':'Personne morale'}}
+          </td>
+        </tr>
+        }@empty{
+        <tr>
+          <td colspan="3" class="empty">Aucun bénéficiaire.</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel">
+  <h2>Virements</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Opération</th>
+          <th>Montant</th>
+          <th>Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for(x of transfers();track x.id){
+        <tr>
+          <td>
+            <strong>{{x.description}}</strong
+            ><small class="reference">{{x.id}}</small
+            ><small>{{x.date|date:'dd/MM/yyyy HH:mm'}} · {{x.type}}</small>
+          </td>
+          <td class="amount">{{x.amount|number:'1.2-2'}} MAD</td>
+          <td><span [class]="'badge '+x.status">{{x.status}}</span></td>
+          <td>
+            @if(x.status==='PENDING'){
+            <div class="actions wrap">
+              @for(s of ['EXECUTED','REJECTED','CANCELED'];track s){<button
+                class="secondary"
+                [disabled]="busy()"
+                (click)="change(x,s)"
+              >
+                {{s==='EXECUTED'?'Exécuter':s==='REJECTED'?'Rejeter':'Annuler'}}</button
+              >}
+            </div>
+            }
+          </td>
+        </tr>
+        }@empty{
+        <tr>
+          <td colspan="4" class="empty">Aucun virement.</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">
+    Démonstration : solde source simulé de 10 000 MAD, aucun débit réel.
+  </p>
+</section>

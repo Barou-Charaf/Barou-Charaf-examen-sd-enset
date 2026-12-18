@@ -1,0 +1,151 @@
+<div class="heading">
+  <div>
+    <span class="eyebrow">ESPACE CONSEILLER</span>
+    <h1>Pilotage des crédits</h1>
+    <p>Une vision claire des dossiers et des décisions à prendre.</p>
+  </div>
+  <button class="secondary" (click)="load()">Actualiser</button>
+</div>
+@if(error()){
+<p class="notice error" role="alert">{{error()}}</p>
+}@if(message()){
+<p class="notice success" role="status">{{message()}}</p>
+}
+<div class="stats">
+  <article>
+    <span>En attente</span><strong>{{data().pending}}</strong
+    ><small>Dossiers à étudier</small>
+  </article>
+  <article>
+    <span>Acceptés</span><strong>{{data().accepted}}</strong
+    ><small>Sur la période sélectionnée</small>
+  </article>
+  <article>
+    <span>Refusés</span><strong>{{data().rejected}}</strong
+    ><small>Décisions motivées</small>
+  </article>
+  <article>
+    <span>Délai moyen</span
+    ><strong
+      >{{data().averageDecisionSeconds===null?'—':((data().averageDecisionSeconds!/3600)|number:'1.1-1')+'
+      h'}}</strong
+    ><small>Soumission → décision</small>
+  </article>
+</div>
+<section class="panel">
+  <form class="filters" (ngSubmit)="load()">
+    <label
+      >Soumission à partir du<input
+        name="from"
+        type="date"
+        [(ngModel)]="from" /></label
+    ><label>Jusqu’au<input name="to" type="date" [(ngModel)]="to" /></label
+    ><label
+      >Statut<select name="status" [(ngModel)]="status">
+        <option value="">Tous les statuts</option>
+        <option value="PENDING">En attente</option>
+        <option value="ACCEPTED">Acceptés</option>
+        <option value="REJECTED">Refusés</option>
+      </select></label
+    ><button class="primary">Filtrer</button>
+  </form>
+  <small
+    >Les indicateurs portent sur toute la période de soumission (UTC),
+    indépendamment du filtre de statut.</small
+  >
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Dossier / client</th>
+          <th>Montant / durée</th>
+          <th>Soumission</th>
+          <th>Statut</th>
+          <th>Traitement</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for(c of data().requests;track c.reference){
+        <tr>
+          <td>
+            <strong class="reference">{{c.reference}}</strong
+            ><small class="reference">{{c.ownerId}}</small>
+          </td>
+          <td class="amount">
+            {{c.amount|number:'1.2-2'}} MAD<small
+              >{{c.durationMonths}} mois</small
+            >
+          </td>
+          <td>{{c.submittedAt|date:'dd/MM/yyyy HH:mm'}}</td>
+          <td><span [class]="'badge '+c.status">{{label(c.status)}}</span></td>
+          <td>
+            @if(c.status==='PENDING'){<button
+              class="secondary"
+              (click)="selected.set(c);reason='';decision='ACCEPTED'"
+            >
+              Examiner</button
+            >}@else{<span>{{c.reason}}</span
+            ><small>{{c.decidedAt|date:'dd/MM/yyyy HH:mm'}}</small>}
+          </td>
+        </tr>
+        }@empty{
+        <tr>
+          <td colspan="5" class="empty">Aucun dossier sur cette période.</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+@if(selected();as c){
+<div class="overlay">
+  <section
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="decision-title"
+  >
+    <h2 id="decision-title">Décider sur la demande</h2>
+    <p class="reference">{{c.reference}}</p>
+    <div class="decision-amount">
+      {{c.amount|number:'1.2-2'}} MAD
+      <small>sur {{c.durationMonths}} mois</small>
+    </div>
+    <form #form="ngForm" (ngSubmit)="decide()">
+      <label
+        >Décision<select name="decision" [(ngModel)]="decision">
+          <option value="ACCEPTED">Accepter</option>
+          <option value="REJECTED">Refuser</option>
+        </select></label
+      ><label
+        >Motif obligatoire<textarea
+          name="reason"
+          rows="4"
+          required
+          maxlength="1000"
+          [(ngModel)]="reason"
+          placeholder="Expliquez votre décision au client"
+        ></textarea>
+      </label>
+      <p class="hint">
+        Cette décision est définitive. Le client recevra une notification.
+      </p>
+      <div class="actions">
+        <button
+          type="button"
+          class="secondary"
+          (click)="selected.set(null)"
+          [disabled]="busy()"
+        >
+          Retour</button
+        ><button
+          class="primary"
+          [disabled]="busy()||form.invalid||!reason.trim()"
+        >
+          Confirmer la décision
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+}

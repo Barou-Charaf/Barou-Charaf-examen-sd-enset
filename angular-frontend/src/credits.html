@@ -1,0 +1,146 @@
+<div class="heading">
+  <div>
+    <span class="eyebrow">VOS PROJETS, À VOTRE RYTHME</span>
+    <h1>Mes crédits</h1>
+    <p>Un projet en tête ? Suivez chaque étape de votre demande.</p>
+  </div>
+  <button class="secondary" (click)="load()">Actualiser</button>
+</div>
+@if(error()){
+<p class="notice error" role="alert">{{error()}}</p>
+}@if(message()){
+<p class="notice success" role="status">{{message()}}</p>
+}
+<div class="two-col">
+  <section class="panel">
+    <div class="section-title">
+      <span class="icon-tile">↗</span>
+      <div>
+        <h2>Nouvelle demande</h2>
+        <p>Le montant est exprimé en dirhams marocains.</p>
+      </div>
+    </div>
+    <form #form="ngForm" (ngSubmit)="submit()">
+      <label
+        >Montant (MAD)<input
+          name="amount"
+          type="number"
+          min="0.01"
+          max="999999999999999.99"
+          step="0.01"
+          required
+          [(ngModel)]="amount"
+          placeholder="25 000" /></label
+      ><label
+        >Durée (mois)<input
+          name="duration"
+          type="number"
+          min="1"
+          max="360"
+          step="1"
+          required
+          [(ngModel)]="duration"
+          placeholder="24"
+      /></label>
+      <div class="hint">
+        Votre demande sera étudiée par un conseiller. Vous recevrez une
+        notification dès sa décision.
+      </div>
+      <button class="primary full" [disabled]="busy()||form.invalid">
+        {{busy()?'Enregistrement…':'Soumettre ma demande'}}
+      </button>
+    </form>
+  </section>
+  <section class="panel telegram">
+    <span class="eyebrow">VOTRE BANQUE, À PORTÉE DE MESSAGE</span>
+    <h2>Retrouvez-nous sur Telegram</h2>
+    <p>
+      Demandez un crédit et consultez son avancement directement depuis votre
+      conversation.
+    </p>
+    <ol>
+      <li>Liez votre compte bancaire avec un lien personnel.</li>
+      <li>Envoyez <code>/credit</code>, puis le montant et la durée.</li>
+      <li>Vérifiez le récapitulatif et confirmez.</li>
+    </ol>
+    @if(linked()){
+    <p class="badge ACCEPTED">Compte Telegram lié</p>
+    <button class="secondary" (click)="unlink()" [disabled]="linkBusy()">
+      Dissocier mon compte</button
+    >}@else{<button class="primary" (click)="link()" [disabled]="linkBusy()">
+      Lier mon compte Telegram</button
+    >} @if(linkUrl()){<a
+      class="link-callout"
+      [href]="linkUrl()"
+      target="_blank"
+      rel="noopener noreferrer"
+      >Ouvrir Telegram ↗</a
+    ><small>Lien à usage unique, valable 5 minutes. Ne le partagez pas.</small>}
+  </section>
+</div>
+<section class="panel">
+  <div class="section-title">
+    <div>
+      <h2>Mes demandes</h2>
+      <p>{{credits().length}} demande(s) · votre espace personnel</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Référence / soumission</th>
+          <th>Montant</th>
+          <th>Durée</th>
+          <th>Statut</th>
+          <th>Décision</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for(c of credits();track c.reference){
+        <tr>
+          <td>
+            <strong class="reference">{{c.reference}}</strong
+            ><small>{{c.submittedAt|date:'dd/MM/yyyy HH:mm'}}</small>
+          </td>
+          <td class="amount">{{c.amount|number:'1.2-2'}} MAD</td>
+          <td>{{c.durationMonths}} mois</td>
+          <td><span [class]="'badge '+c.status">{{label(c.status)}}</span></td>
+          <td>
+            {{c.reason||'En cours d’étude'}}@if(c.decidedAt){<small
+              >{{c.decidedAt|date:'dd/MM/yyyy HH:mm'}}</small
+            >}
+          </td>
+        </tr>
+        }@empty{
+        <tr>
+          <td colspan="5" class="empty">
+            Aucune demande pour le moment. Votre prochain projet commence ici.
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel">
+  <h2>Notifications</h2>
+  <p>Les décisions de votre conseiller, réunies au même endroit.</p>
+  @for(n of notifications();track n.eventId){
+  <article class="notification" [class.unread]="!n.readAt">
+    <div>
+      <span [class]="'badge '+n.status">{{label(n.status)}}</span
+      ><strong class="reference">{{n.reference}}</strong>
+      <p>{{n.reason}}</p>
+      <small>{{n.decidedAt|date:'dd/MM/yyyy HH:mm'}}</small>
+    </div>
+    @if(!n.readAt){<button class="secondary" (click)="read(n)">
+      Marquer comme lue</button
+    >}
+  </article>
+  }@empty{
+  <div class="empty">
+    Vos notifications apparaîtront ici après une décision.
+  </div>
+  }
+</section>
