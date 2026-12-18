@@ -1,248 +1,349 @@
-# POC bancaire distribué — ENSET
+# Atlas E-Bank — microservices distribués et agentiques
 
-Java 17, Maven, Spring Boot 3.5.16, Spring Cloud 2025.0.3 et Axon 4.12.3.
-Les bénéficiaires et virements sont implémentés. Le chatbot utilise MCP en lecture seule.
-L'interface React permet de gérer les opérations et de consulter l'assistant via
-la Gateway. Eureka, Config Server et la Gateway sont activés.
-La conteneurisation complète et un pipeline GitHub Actions sont définis.
-La sécurité fait l'objet d'une proposition documentée, non implémentée.
+Projet ENSET étendu à partir du POC existant : les bénéficiaires, virements,
+CQRS, Event Sourcing, Axon, Eureka, Config Server et outils MCP sont conservés.
+Les crédits, notifications Kafka, Keycloak, Telegram et Angular complètent cette base.
+Aucune opération ne débite un compte bancaire réel.
 
-## Prérequis et modes de démarrage
+- [Architecture actualisée et parcours Telegram](docs/architecture.md)
+- [Captures de la partie complémentaire](#captures-de-la-partie-complémentaire)
+- [Sécurité et limites du déploiement local](SECURITY.md)
 
-- Java 17 et Maven pour les services Spring Boot.
-- Node.js 22.12 ou supérieur et npm pour React (Node 24 utilisé en CI).
-- Python 3 pour les scripts de lancement et de vérification.
-- Docker et Docker Compose prenant en charge `up --wait`.
-- Google Chrome pour les tests Playwright ; installation possible avec
-  `npx playwright install --with-deps chrome` depuis `frontend/` après `npm ci`.
+## Technologies et modules
 
-Les commandes suivantes s'exécutent depuis la racine du dépôt, sauf indication
-contraire. Choisir le mode adapté :
+Java 17, Maven, Spring Boot 3.5.16, Spring Cloud 2025.0.3, Axon 4.12.3,
+Spring AI 1.1.2, PostgreSQL 17, Kafka 3.9.1, Keycloak 26.4.7,
+Angular 22, Keycloak JS et Playwright. Toute la configuration Spring est en
+`application.properties` et dans `config-repo/*.properties`.
 
-| Mode | Applications | Infrastructure | Interface web |
-| --- | --- | --- | --- |
-| Développement local | Java sur l'hôte, React avec Vite | `infrastructure/compose.yml` | http://localhost:5173 |
-| Docker complet | Dix conteneurs, dont React servi par Nginx | `compose.yml` à la racine | http://localhost:18080 |
+| Module | Port local | Fonction |
+|---|---:|---|
+| config-service | 8888 | Configuration centralisée native |
+| discovery-service | 8761 | Registre Eureka |
+| gateway-service | 8080 | Routage et contrôle JWT/rôles |
+| beneficiary-service | 8081 | Agrégat Axon, bénéficiaires, MCP de lecture |
+| transfer-service | 8082 | Agrégat Axon, virements, MCP de lecture |
+| chat-bot-service | 8083 | Chat web facultatif, liaison Telegram, automate et client MCP |
+| credit-service | 8084 | Crédit Axon, décisions, projection et outbox Kafka, outils MCP |
+| notification-service | 8085 | Consommateur durable et notifications par client |
+| banking-common | — | Validation JWT, clés MCP et contrat des événements |
+| angular-frontend | 4200 / 18080 | Interface principale client et conseiller |
 
-Ces modes utilisent des projets et volumes distincts. Les données ne sont pas
-partagées automatiquement. Éviter de lancer les deux piles complètes en même
-temps sur une machine disposant de peu de mémoire.
+L'interface React historique reste dans `frontend/` ; les fonctionnalités métier
+ont aussi été reprises dans Angular. Angular est l'interface configurée dans le
+déploiement complet et prend en charge l'authentification.
 
-## Démarrer le backend en développement local
+## Démarrage local
 
-Après avoir arrêté les anciennes instances Java :
-
-```bash
-python3 scripts/run-local-stack.py
-```
-
-Le lanceur compile les JAR (sans exécuter les tests), démarre l'infrastructure
-Docker puis Config Server, Eureka et les quatre clients. Il attend les états
-`UP`. Il refuse de démarrer si un port est occupé, sans arrêter d'autres processus.
-Après compilation préalable, `--no-build` réutilise les JAR.
-Les journaux sont dans `.local-run/`, ignoré par Git. Ctrl+C arrête les processus
-Java du lanceur ; les conteneurs et volumes restent disponibles. Si le lanceur
-fonctionne en arrière-plan, `kill "$(cat .local-run/launcher.pid)"` arrête ses
-applications proprement. Pour arrêter aussi les conteneurs :
+Prérequis : Docker avec Compose, JDK 17, Maven, Python 3, OpenSSL et Node 24.
+Prévoir plusieurs minutes au premier démarrage et suffisamment de mémoire pour
+les huit applications Java, Axon, Kafka et Keycloak. Ne lancez pas les modes local
+et Compose complet simultanément : ils partagent notamment le port Keycloak.
 
 ```bash
-docker compose --env-file infrastructure/.env -f infrastructure/compose.yml stop
+git clone https://github.com/Barou-Charaf/Barou-Charaf-examen-sd-enset.git ebank
+cd ebank
+python3 scripts/init-local-env.py
+# Configurer les variables facultatives Telegram/OpenAI dans le .env créé.
+mvn -B verify
+python3 scripts/run-local-stack.py --no-build
 ```
 
-`infrastructure/.env` contient le secret PostgreSQL généré localement et ignoré
-par Git. Aucun secret n'est placé dans `config-repo/`. Config Server ne reçoit
-pas le mot de passe de la base ni la clé OpenAI avec ce lanceur.
-
-## Adresses en développement local
-
-- Config Server : `http://localhost:8888/gateway-service/default`.
-- Eureka : `http://localhost:8761/`.
-- Gateway : `http://localhost:8080/api/beneficiaries` et `/api/transfers`.
-- Services directs : bénéficiaires 8081, virements 8082, chatbot 8083.
-- Axon : interface 18024, gRPC 18124. PostgreSQL : 15432 et 15433.
-
-## Interface React
-
-Une fois la pile backend démarrée, ouvrir un deuxième terminal :
+Dans un second terminal :
 
 ```bash
-npm --prefix frontend ci
-npm --prefix frontend run dev
+cd ebank/angular-frontend
+npm ci
+npm start
 ```
 
-Interface : http://localhost:5173. Le serveur de développement transmet `/api`
-à la Gateway sur le port 8080. Aucune clé OpenAI n'est requise dans le frontend.
-Voir [le guide de l'interface](frontend/README.md) pour les tests, les limites et
-la prévisualisation du build. Le lanceur Python démarre les services Java ; le
-frontend se lance séparément.
+Ouvrir [Angular](http://localhost:4200). Attendre **Pile démarrée** dans le terminal
+Java. Les journaux sont dans `.local-run/<service>.log`. `Ctrl+C` dans ce terminal
+arrête ses processus Java et conserve les conteneurs et données. Une connexion
+refusée avant la fin du démarrage signifie que le service n'écoute pas encore.
 
-## Déployer la pile Docker complète
+Le lanceur initialise les conteneurs avec `infrastructure/compose.yml`, les
+identifiants, les clés de signature MCP et l'accès Axon applicatif. Chaque nouveau
+service possède sa base : crédits `15434`, notifications `15435`, chatbot `15436`.
+Les anciennes bases restent sur `15432` et `15433`. Axon utilise `18124`/`18024`,
+Kafka `19092`, Keycloak `8180`. Les ports Docker locaux sont liés à `127.0.0.1`.
+
+## Déploiement complet Docker
 
 ```bash
 ./scripts/deploy-local.sh
-```
-
-Le script initialise le secret PostgreSQL local si nécessaire, compile les JAR
-et React, construit les sept images applicatives, démarre les dix conteneurs,
-attend leur santé puis vérifie les lectures HTTP. La compilation de ce script
-n'exécute pas les tests unitaires ; utiliser les commandes de vérification ou le CI.
-Le démarrage peut prendre plusieurs minutes.
-
-Après construction des images, les réutiliser avec :
-
-```bash
+# Après une compilation/construction déjà effectuée :
 ./scripts/deploy-local.sh --no-build
 ```
 
-Ouvrir [l'interface Docker](http://localhost:18080) une fois la pile prête.
-Seul Nginx publie un port sur l'hôte ; `/api/` est transmis à la Gateway dans
-le réseau Docker. Les adresses directes des services listées plus haut concernent
-le mode de développement local.
+Ouvrir [l'application déployée](http://localhost:18080).
+Le script compile, construit les images, initialise l'infrastructure et exécute
+les scénarios de démonstration. Les bases du mode complet utilisent un projet
+Compose et des volumes distincts du mode local. Les services métier et bases
+restent sur le réseau Docker ; seul le frontend et Keycloak sont exposés.
 
 ```bash
-docker compose --env-file infrastructure/.env -f compose.yml ps
-python3 scripts/check-compose.py
-
-# Arrêter uniquement cette pile, en conservant les données
-docker compose --env-file infrastructure/.env -f compose.yml down
+# État, journaux ou arrêt sans effacer les données
+ docker compose --env-file .env -f compose.yml ps
+ docker compose --env-file .env -f compose.yml logs --tail=80 credit-service
+ docker compose --env-file .env -f compose.yml down
 ```
 
-Les Dockerfiles empaquettent des artefacts déjà compilés. Un `docker compose build`
-manuel nécessite donc les JAR et `frontend/dist/`. Voir [le guide DevOps](infrastructure/DEVOPS.md)
-pour les paramètres, les journaux et les détails du déploiement.
+N'utilisez pas `down --volumes` si vous souhaitez conserver vos données.
 
-## Fonctionnement des services techniques
+## Comptes de démonstration
 
-Config Server utilise le profil `native` et lit `config-repo/`. Le lanceur fournit
-un chemin absolu ; les valeurs par défaut couvrent un démarrage Maven depuis la
-racine ou un module. Les applications clientes importent obligatoirement Config
-Server (`CONFIG_SERVER_URL`) ; un serveur indisponible fait échouer leur démarrage.
-Eureka est localisé par `EUREKA_URL`. Config Server utilise sa propre configuration
-locale pour éviter une dépendance circulaire de démarrage et s'enregistre ensuite
-auprès d'Eureka. Le serveur Eureka ne s'enregistre pas lui-même.
+Le script d'initialisation crée ces comptes **locaux** à la première importation :
 
-Les routes explicites de la Gateway utilisent `lb://beneficiary-service`,
-`lb://transfer-service` et `lb://chat-bot-service`. La découverte automatique de
-routes est désactivée par défaut : les endpoints administratifs des services ne
-sont pas exposés via ces routes. La route `/api/chat/**` expose le chatbot en lecture seule.
+| Identifiant | Mot de passe par défaut | Rôle |
+|---|---|---|
+| client1 | client-demo | CLIENT |
+| client2 | client2-demo | CLIENT |
+| advisor | advisor-demo | ADVISOR |
 
-La propriété distante `info.configuration.source` apparaît dans `/actuator/info`
-des cinq clients et prouve le chargement de la configuration centralisée.
-Les changements de configuration nécessitent un redémarrage des clients ; aucun
-rafraîchissement dynamique n'est implémenté. Eureka conserve des caches : après
-un lancement ou un arrêt, le routage peut mettre quelques secondes à converger.
+Les mots de passe peuvent être définis dans `.env` avant la première importation.
+Modifier `.env` après la création du realm ne change pas le mot de passe d'un
+utilisateur existant : utiliser alors l'administration Keycloak.
+[Keycloak](http://localhost:8180) utilise `admin` et la valeur locale
+`KEYCLOAK_ADMIN_PASSWORD`. Angular utilise Authorization Code + PKCE ;
+`ebank-demo-cli` autorise le password grant uniquement pour les tests locaux.
 
-Les ports et les configurations actuels sont destinés au POC. Le pipeline décrit
-plus bas déploie un environnement de validation temporaire ; aucun environnement
-de production n'est configuré.
+## Configuration et secrets
 
-## Vérification
+Le fichier [`.env-example`](.env-example) décrit les variables nécessaires, sans
+secret réel. `python3 scripts/init-local-env.py` crée `.env` à partir de ce modèle
+s'il n'existe pas, puis génère les secrets d'infrastructure manquants. Il conserve
+les valeurs déjà renseignées et, sur une installation existante, réutilise celles
+de l'ancienne infrastructure.
+
+Le script génère aussi les clés RSA dans `.local-secrets/` et l'import Keycloak
+dans `.local-run/keycloak/`. Avant cette génération, il inscrit les exclusions
+locales dans `.git/info/exclude` pour protéger `.env`, les clés et les fichiers
+d'exécution. Le modèle `.env-example` reste versionné. Les valeurs privées sont à
+renseigner uniquement dans `.env` ; elles ne doivent jamais être publiées.
+
+| Variable | Usage |
+|---|---|
+| DB_PASSWORD | Bases PostgreSQL de développement |
+| KEYCLOAK_ADMIN_PASSWORD | Administration locale Keycloak |
+| DEMO_CLIENT_PASSWORD / DEMO_CLIENT2_PASSWORD / DEMO_ADVISOR_PASSWORD | Comptes lors de la première importation |
+| KEYCLOAK_PUBLIC_URL | URL navigateur et issuer, défaut `http://localhost:8180` |
+| AXON_TOKEN / AXON_ADMIN_TOKEN | Accès applicatif / initialisation administrative Axon |
+| KAFKA_PASSWORD | Authentification SASL/PLAIN du broker et des applications |
+| TELEGRAM_BOT_ENABLED | `true` pour activer le long polling |
+| TELEGRAM_BOT_TOKEN / TELEGRAM_BOT_USERNAME | Identifiants du bot (username sans `@`) |
+| OPEN_AI_API | Clé OpenAI pour le chat web facultatif ; laisser vide pour le désactiver |
+| OPENAI_API_KEY | Nom alternatif compatible, prioritaire s'il n'est pas vide |
+| OPENAI_MODEL | Modèle du chat web, défaut `gpt-4o-mini` |
+
+Pour Telegram, créer un bot avec BotFather, renseigner `TELEGRAM_BOT_TOKEN` et
+`TELEGRAM_BOT_USERNAME`, puis passer `TELEGRAM_BOT_ENABLED` à `true`. Telegram
+fonctionne sans clé OpenAI. Redémarrer le chatbot après une modification de ces
+variables. Aucun secret n'est nécessaire dans le code source ou dans Angular.
+
+Les paramètres de connexion (`DB_URL`, `DB_USERNAME`, `CONFIG_SERVER_URL`,
+`EUREKA_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_JWKS_URI`, `KAFKA_BOOTSTRAP_SERVERS`,
+`MCP_PUBLIC_KEY_FILE`, `MCP_PRIVATE_KEY_FILE`, `CREDIT_MCP_URL`) sont injectés par
+les lanceurs. Pour une autre adresse navigateur, adapter aussi les redirect URIs
+et web origins du client Keycloak et `angular-frontend/public/config.json`.
+
+## Crédits, notifications et conseiller
+
+1. Se connecter avec `client1`, ouvrir **Mes crédits** et demander un montant
+   positif (deux décimales maximum) sur **1 à 360 mois**.
+2. Une référence `CR-…` est retournée. La demande est `PENDING`, avec date de
+   soumission et propriétaire déduit du JWT. `Idempotency-Key` évite la création
+   de doublons lors d'une répétition réseau.
+3. Se connecter avec `advisor`, ouvrir **Espace conseiller**, filtrer par période
+   de soumission et statut, puis **Examiner**. Accepter ou refuser avec un motif.
+4. Le statut `ACCEPTED` ou `REJECTED` est définitif ; le conseiller et la date de
+   décision sont enregistrés. Le tableau présente les compteurs et le délai moyen
+   de décision des dossiers décidés sur la période (UTC).
+5. Revenir avec `client1` : décision et notification apparaissent. `client2` ne
+   voit ni cette demande ni sa notification. Le marquage comme lu vérifie aussi
+   le propriétaire.
+
+Événements : `credit.created.v1` et `credit.decision.v1`, clé Kafka = référence,
+`eventId` UUID stable à chaque republication. Projection et outbox sont validées
+ensemble ; l'outbox attend l'acquittement Kafka. La notification est persistée
+avant l'acquittement du consommateur. La reprise est garantie tant que les
+événements sont conservés dans Kafka (rétention locale : 7 jours).
+
+## Telegram et MCP
+
+1. Renseigner les trois variables Telegram dans `.env`, puis redémarrer le chatbot.
+2. Dans Angular, connecté comme client, choisir **Lier mon compte Telegram**.
+3. Ouvrir le lien et appuyer sur **Start** dans la conversation privée. Le jeton
+   aléatoire est stocké haché, expire après 5 minutes et ne s'utilise qu'une fois.
+4. Envoyer `/credit`, un montant, puis une durée en mois. Le bot affiche le
+   récapitulatif. **Seul le bouton Confirmer la demande crée le crédit**.
+5. `/annuler` ou `/cancel` abandonne le parcours ; `/credit` redémarre une nouvelle
+   conversation. Une conversation expire après 10 minutes ; un redémarrage du bot
+   invalide les anciennes confirmations. Une dissociation invalide aussi l'ancien
+   lien et son parcours. `/suivi` (ou `/track`) consulte uniquement ses demandes.
+
+L'outil `submit_credit` reçoit seulement `amount` et `durationMonths` ; l'identité,
+le nonce et les paramètres autorisés viennent d'une capacité RSA signée côté
+serveur. `track_credits` n'accepte aucun identifiant de client. Les JWT Keycloak
+ordinaires ne sont pas des jetons MCP. Une erreur réseau après confirmation donne
+un résultat incertain : consulter `/suivi` avant de recommencer ; aucun renvoi
+automatique de création n'est effectué. Les messages Telegram sont traités une
+seule fois par `update_id`. Un seul poller doit utiliser un même token de bot.
+
+Le chat web conserve ses quatre outils de lecture et ne reçoit pas l'outil de
+création de crédits. Telegram fonctionne sans OpenAI. Ne pas configurer de webhook
+Telegram pour ce mode de développement en long polling.
+
+## Captures de la partie complémentaire
+
+Les captures suivantes illustrent le parcours avec les comptes de démonstration :
+authentification, dépôt, consultation, décision, notification et suivi Telegram.
+Les montants, références et identités affichés sont des données de démonstration.
+
+### 1. Authentification Keycloak
+
+Angular redirige vers Keycloak pour la connexion. Les droits CLIENT et ADVISOR
+déterminent ensuite les écrans accessibles et sont vérifiés par les API.
+
+![Page de connexion Keycloak du realm E-Bank](docs/screenshots/suite/01-keycloak.png)
+
+### 2. Dépôt d’une demande depuis Angular
+
+Le client saisit le montant en MAD et la durée en mois. Le bouton **Soumettre ma
+demande** déclenche le dépôt ; le service retourne ensuite une référence unique.
+Cette capture montre une demande préparée de 25 000 MAD sur 24 mois.
+
+![Formulaire Angular de demande de crédit](docs/screenshots/suite/02-demande-angular.png)
+
+### 3. Consultation des demandes du client
+
+L’espace client affiche les références, les montants, les durées, les statuts et
+les décisions. Les dépôts Angular et Telegram alimentent cette même liste.
+
+![Demandes enregistrées dans l’espace client](docs/screenshots/suite/03-demandes-client.png)
+
+### 4. Notifications de décision
+
+Les décisions reçues via Kafka sont persistées par le service de notifications.
+Le client consulte le motif et peut marquer une notification comme lue.
+
+![Notifications d’acceptation et de refus dans Angular](docs/screenshots/suite/04-notifications.png)
+
+### 5. Liaison du compte Telegram depuis Angular
+
+La liaison commence dans l’espace client authentifié. Un lien personnel à usage
+unique permet ensuite d’associer l’identité Telegram au compte E-Bank ; il expire
+après cinq minutes. La capture montre l’état **Compte Telegram lié**, après
+l’association réussie.
+
+![Section Angular de liaison du compte Telegram](docs/screenshots/suite/05-liaison-telegram.png)
+
+### 6. Tableau de bord du conseiller
+
+Les indicateurs regroupent les demandes des deux canaux : dossiers en attente,
+acceptés, refusés et délai moyen de décision. Les filtres portent sur la période
+de dépôt et le statut des dossiers.
+
+![Tableau de bord conseiller avec indicateurs et filtres](docs/screenshots/suite/06-tableau-conseiller.png)
+
+### 7. Décision motivée
+
+Le conseiller choisit l’acceptation ou le refus et renseigne un motif obligatoire.
+La capture montre la fenêtre de préparation ; **Confirmer la décision** enregistre
+la décision définitive et déclenche la publication de son événement Kafka.
+
+![Fenêtre de décision du conseiller avec motif](docs/screenshots/suite/07-decision-conseiller.png)
+
+### 8. Telegram avant la liaison du compte
+
+Avant l’association à une identité E-Bank, le bot invite l’utilisateur à lier son
+compte depuis l’espace bancaire authentifié.
+
+![Bot Telegram demandant la liaison préalable du compte](docs/screenshots/suite/08-telegram-avant-liaison.png)
+
+### 9. Telegram : liaison réussie, annulation et suivi
+
+Cette conversation montre le message **Compte lié**, le
+début d’un parcours `/credit`, puis `/annuler` avant confirmation. Le bot répond
+**Demande abandonnée. Aucun crédit créé.** La commande `/suivi` affiche ensuite
+les demandes existantes du client avec leurs références et statuts ACCEPTED,
+REJECTED et PENDING. L’absence de nouvelle demande après annulation est également
+à contrôler dans Angular ; la capture illustre la réponse du bot.
+
+![Conversation Telegram montrant la liaison, l’annulation et le suivi des demandes](docs/screenshots/suite/09-telegram-annulation-suivi.png)
+
+### 10. Telegram : récapitulatif, confirmation et référence
+
+Le client renseigne **1 200 MAD sur 12 mois**. Le bot affiche le récapitulatif et
+le bouton **Confirmer la demande**, puis annonce l’enregistrement avec la référence
+`CR-1e3573ca-5376-3ba1-8518-144f1983a685`. Le `/suivi` suivant retrouve cette demande
+au statut **PENDING**. Cette même référence figure dans les captures Angular des
+demandes client et du tableau conseiller ci-dessus.
+
+![Dépôt Telegram de 1 200 MAD sur 12 mois avec récapitulatif, confirmation, référence et suivi PENDING](docs/screenshots/suite/10-telegram-depot-confirmation.png)
+
+### 11. Telegram : suivi après acceptation du conseiller
+
+La conversation montre la demande
+`CR-1e3573ca-5376-3ba1-8518-144f1983a685`, de **1 200 MAD sur 12 mois**, d’abord
+**PENDING**, puis **ACCEPTED** dans la réponse au `/suivi` suivant. La référence
+reste identique à celle du dépôt Telegram et des écrans Angular : cette dernière
+capture illustre le suivi de la demande après son traitement par le conseiller.
+
+![Suivi Telegram de la même demande passant de PENDING à ACCEPTED](docs/screenshots/suite/11-telegram-suivi-accepte.png)
+
+Pour reproduire ce parcours, utiliser le même compte client pour les dépôts Angular
+et Telegram, puis retrouver la référence Telegram dans l'espace conseiller.
+Les contrôles d’accès, la déduplication et la reprise Kafka sont couverts par les
+scénarios de test décrits ci-dessous.
+
+## API et Swagger
+
+En mode local :
+
+- [Bénéficiaires](http://localhost:8081/swagger-ui/index.html)
+- [Virements](http://localhost:8082/swagger-ui/index.html)
+- [Chat et liaison Telegram](http://localhost:8083/swagger-ui/index.html)
+- [Crédits et décisions](http://localhost:8084/swagger-ui/index.html)
+- [Notifications](http://localhost:8085/swagger-ui/index.html)
+
+Utiliser **Authorize** avec Keycloak avant les endpoints protégés. Un client reçoit
+`403` sur l'espace conseiller ; une ressource appartenant à un autre client retourne
+`404`. Les spécifications et la santé restent publiques, les endpoints métier
+vérifient leur propre JWT même lorsqu'on contourne la Gateway.
+
+Principaux endpoints : `POST/GET /api/credits`, `GET /api/credits/{reference}`,
+`GET /api/advisor/credits?from=…&to=…&status=…`,
+`PATCH /api/advisor/credits/{reference}/decision`, `GET /api/notifications`,
+`PATCH /api/notifications/{eventId}/read`, `POST /api/telegram/link-token`,
+`GET/DELETE /api/telegram`. Le transport MCP crédit est `POST /mcp/credit` sur le
+réseau interne, sans route publique dans la Gateway.
+
+## Vérifications
 
 ```bash
-mvn verify
-python3 scripts/check-services.py
+mvn -B verify
+npm --prefix angular-frontend ci
+npm --prefix angular-frontend run build
+# Pile locale démarrée : crée des données de démonstration identifiées
+python3 scripts/demo-scenarios.py
+# Capacités MCP signées, contre le vrai service crédit local :
+python3 scripts/demo-mcp.py
+# Vérification Telegram sans envoyer de message :
+python3 scripts/check-telegram.py
+# Angular et Keycloak démarrés :
+npm --prefix angular-frontend test
 ```
 
-Pour tester aussi les écritures à travers la Gateway (crée un bénéficiaire et un
-virement de démonstration, puis exécute ce virement) :
+Les tests Java vérifient CQRS/ES, l'authentification et les rôles, l'isolation des
+clients, les décisions définitives, les capacités MCP, l'idempotence de création,
+l'outbox en cas de panne broker, les liens Telegram expirés/réutilisés et les
+conversations annulées/interrompues. Un broker Kafka embarqué teste les doublons
+et la récupération des événements produits pendant l'arrêt du consommateur.
+Les tests n'appellent ni Telegram ni OpenAI. Le script de démonstration vérifie
+les vrais JWT Keycloak, la Gateway, les bases, Axon et Kafka ; il préserve également
+les parcours bénéficiaire/virement et la découverte des quatre outils MCP.
 
-```bash
-python3 scripts/check-services.py --exercise-api
-```
-
-Le contrôle vérifie les six états de santé, la configuration distante, les cinq
-inscriptions Eureka, les lectures via la Gateway et, avec l'option, la conservation
-des réponses 201, 204, 400 et 409. Les tests métier Maven utilisent H2 et ne nécessitent
-ni Config Server, ni Eureka, ni Axon Server.
-
-Compiler et tester l'interface avec des API simulées :
-
-```bash
-npm --prefix frontend ci
-npm --prefix frontend run build
-npm --prefix frontend test -- tests/app.spec.js
-```
-
-Tester le parcours navigateur réel avec le backend local démarré :
-
-```bash
-LIVE_API=1 npm --prefix frontend test -- tests/live.spec.js
-```
-
-Ce parcours crée un bénéficiaire et un virement de démonstration de 150 DH, puis
-exécute ce virement. Il n'envoie pas de question à OpenAI. Pour la pile Docker,
-`python3 scripts/check-compose.py --exercise-api` effectue également des écritures
-de démonstration. Les contrôles sans cette option sont en lecture seule.
-
-## Tester manuellement avec Swagger UI
-
-- Bénéficiaires : http://localhost:8081/swagger-ui/index.html
-- Virements : http://localhost:8082/swagger-ui/index.html
-- Chatbot : http://localhost:8083/swagger-ui/index.html
-- OpenAPI JSON : `/v3/api-docs` sur chacun de ces trois ports.
-
-Ces liens directs sont disponibles en mode de développement local.
-
-Dans une opération, cliquer **Try it out**, adapter le JSON puis **Execute**.
-Créer d'abord un bénéficiaire ; copier l'UUID retourné dans `beneficiaryId` du
-POST virement. Les exemples préremplis sont valides, sauf cet UUID à remplacer.
-Créer un virement de 150 DH, consulter son état PENDING, puis utiliser PATCH
-avec EXECUTED. Un second changement doit retourner 409. Un montant de 100 DH
-doit retourner 400. Patienter brièvement si la projection n'est pas encore à jour.
-Pour les captures, garder visibles le corps de la requête, le code HTTP et le
-corps de réponse. Les interfaces Swagger utilisent directement leur service ;
-les routes métier de la Gateway restent disponibles sur le port 8080.
-
-## Chatbot MCP
-
-Voir [le guide du chatbot](chat-bot-service/README.md) pour la clé OpenAI, Swagger,
-les requêtes et les limites. Vérification sans clé : `python3 scripts/check-mcp.py`.
-
-Le chatbot peut démarrer sans clé : `GET /api/chat/status` indique l'état de
-configuration et les quatre outils MCP disponibles. Une question envoyée sans
-clé retourne `503 OPENAI_NOT_CONFIGURED`. Pour utiliser le modèle, définir
-`OPENAI_API_KEY` dans le terminal de lancement puis redémarrer les services.
-Les lanceurs transmettent cette variable uniquement au chatbot. Ne placer aucune
-clé dans Git, le frontend ou une variable `VITE_*`.
-
-Exemple de corps pour `POST /api/chat` dans Swagger :
-
-```json
-{
-  "message": "Liste les virements enregistrés avec leur montant et leur statut."
-}
-```
-
-Chaque question est indépendante. Les outils ne permettent aucune écriture et
-les listes sont limitées à 50 résultats. Un appel réel transmet la question et
-les résultats utiles à OpenAI ; la présence d'une clé ne garantit pas sa validité
-ni la disponibilité du quota.
-
-## Pipeline GitHub Actions
-
-Le [workflow CI](.github/workflows/ci.yml) est déclenché par un push, une pull
-request ou un lancement manuel. Il prévoit :
-
-1. Les tests Java et la création des six JAR avec `mvn verify`.
-2. Le build React et les tests navigateur avec API simulées.
-3. La validation Compose et la construction des sept images taguées avec le SHA Git.
-4. Le déploiement temporaire des dix conteneurs sur le runner GitHub.
-5. Les contrôles HTTP et un parcours métier réel via Nginx et la Gateway.
-6. La conservation des rapports, puis le nettoyage du déploiement CI.
-
-Aucune clé OpenAI n'est utilisée par le workflow. Aucun registre d'images ni
-serveur de production n'est configuré. Les images et les vérifications locales
-ont été réalisées ; l'exécution distante du workflow et le déploiement complet
-restent à valider. Consulter [le guide DevOps](infrastructure/DEVOPS.md).
-
-## Sécurité et limites du POC
-
-[SECURITY.md](SECURITY.md) présente la proposition demandée par l'examen :
-Keycloak/OIDC, validation JWT, rôles, isolation des données par propriétaire,
-protection des communications REST/Axon/MCP et gestion des secrets.
-
-Ces mécanismes ne sont pas activés dans le code actuel : les API restent
-accessibles sans authentification et les données ne sont pas isolées par client.
-Les contrôles de RIB et de solde sont simulés ; aucun débit bancaire réel
-n'est effectué. Le rapport, ses illustrations, les secrets et les fichiers de
-compilation sont exclus de Git.
+Pour démontrer une panne consommateur en Docker : arrêter `notification-service`,
+prendre une nouvelle décision dans Angular, puis redémarrer ce service. La
+notification doit apparaître une seule fois. Les volumes doivent être conservés.
