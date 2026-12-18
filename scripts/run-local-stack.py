@@ -9,15 +9,17 @@ import socket
 import subprocess
 import time
 import urllib.request
+from local_env import read_env
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = [('config-service', 8888), ('discovery-service', 8761),
             ('beneficiary-service', 8081), ('transfer-service', 8082),
+            ('credit-service', 8084), ('notification-service', 8085),
             ('chat-bot-service', 8083), ('gateway-service', 8080)]
 
 
 def wait_ready(process, name, port):
-    deadline = time.monotonic() + 240
+    deadline = time.monotonic() + 420
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f'{name} arrêté : consulter .local-run/{name}.log')
@@ -46,11 +48,13 @@ def main():
     for name, _ in SERVICES:
         if not (ROOT / name / 'target' / f'{name}-0.0.1-SNAPSHOT.jar').is_file():
             raise RuntimeError(f'JAR absent pour {name} : relancer sans --no-build.')
-    subprocess.run([str(ROOT / 'beneficiary-service/scripts/run-docker.sh'), '--infra-only'], cwd=ROOT, check=True)
-    secrets = dict(line.split('=', 1) for line in (ROOT / 'infrastructure/.env').read_text().splitlines() if '=' in line)
-    password = secrets.get('DB_PASSWORD')
-    if not password:
-        raise RuntimeError('DB_PASSWORD absente du fichier infrastructure/.env')
+    subprocess.run(['python3', str(ROOT/'scripts/init-local-env.py')], check=True)
+    secrets = read_env(ROOT/'.env')
+    compose = ['docker','compose','--env-file',str(ROOT/'.env'),'-f',str(ROOT/'infrastructure/compose.yml')]
+    subprocess.run(compose+['up','-d','--wait','--wait-timeout','600'],cwd=ROOT,check=True)
+    subprocess.run(['python3',str(ROOT/'scripts/init-axon.py')],cwd=ROOT,check=True)
+    subprocess.run(['python3',str(ROOT/'scripts/sync-keycloak.py')],cwd=ROOT,check=True)
+    password = secrets['DB_PASSWORD']
     logs = ROOT / '.local-run'
     logs.mkdir(exist_ok=True)
     pid_file = logs / "launcher.pid"
@@ -58,25 +62,37 @@ def main():
     children = []
     # Les paramètres métier sont isolés par processus, jamais transmis au Config Server.
     base_env = os.environ.copy()
-    for key in ['DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'OPENAI_API_KEY']:
+    for key in ['DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'OPENAI_API_KEY', 'OPEN_AI_API', 'TELEGRAM_BOT_TOKEN']:
         base_env.pop(key, None)
-    base_env.update(CONFIG_SERVER_URL='http://localhost:8888', EUREKA_URL='http://localhost:8761/eureka/',
-                    CONFIG_REPO_LOCATIONS=(ROOT / 'config-repo').as_uri() + '/', AXON_SERVERS='localhost:18124')
+    base_env.update(SERVER_ADDRESS='127.0.0.1', EUREKA_INSTANCE_IP_ADDRESS='127.0.0.1', CONFIG_SERVER_URL='http://localhost:8888', EUREKA_URL='http://localhost:8761/eureka/',
+                    CONFIG_REPO_LOCATIONS=(ROOT / 'config-repo').as_uri() + '/', AXON_SERVERS='localhost:18124',
+                    MCP_PUBLIC_KEY_FILE=str(ROOT/'.local-secrets/mcp-public.pem'),
+                    KEYCLOAK_ISSUER=secrets['KEYCLOAK_PUBLIC_URL']+'/realms/ebank',
+                    KEYCLOAK_JWKS_URI='http://localhost:8180/realms/ebank/protocol/openid-connect/certs')
     try:
         for index, (name, port) in enumerate(SERVICES):
             env = base_env.copy()
-            if name in ['beneficiary-service', 'transfer-service']:
-                db, db_port = ('beneficiaries', 15432) if name == 'beneficiary-service' else ('transfers', 15433)
+            if name in ['beneficiary-service','transfer-service','credit-service']:
+                env['AXON_TOKEN'] = secrets['AXON_TOKEN']
+            if name in ['credit-service','notification-service']:
+                env['KAFKA_PASSWORD'] = secrets['KAFKA_PASSWORD']
+            databases = {'beneficiary-service':('beneficiaries',15432),'transfer-service':('transfers',15433),
+                         'credit-service':('credits',15434),'notification-service':('notifications',15435),
+                         'chat-bot-service':('chatbot',15436)}
+            if name in databases:
+                db, db_port = databases[name]
                 env.update(DB_URL=f'jdbc:postgresql://localhost:{db_port}/{db}', DB_USERNAME=db, DB_PASSWORD=password)
-            # La clé n'est utile qu'au chatbot, jamais au serveur de configuration.
-            if name == 'chat-bot-service' and os.environ.get('OPENAI_API_KEY'):
-                env['OPENAI_API_KEY'] = os.environ['OPENAI_API_KEY']
+            if name == 'chat-bot-service':
+                env['MCP_PRIVATE_KEY_FILE'] = str(ROOT/'.local-secrets/mcp-private.pem')
+                for key in ['OPENAI_API_KEY','OPEN_AI_API','OPENAI_MODEL','TELEGRAM_BOT_TOKEN','TELEGRAM_BOT_USERNAME','TELEGRAM_BOT_ENABLED']:
+                    if os.environ.get(key, secrets.get(key)) is not None:
+                        env[key] = os.environ.get(key, secrets.get(key))
             with (logs / f'{name}.log').open('w') as output:
-                process = subprocess.Popen(['java', '-Xms64m', '-Xmx384m', '-jar',
+                process = subprocess.Popen(['java', '-Xms64m', '-Xmx256m', '-jar',
                     str(ROOT / name / 'target' / f'{name}-0.0.1-SNAPSHOT.jar')], cwd=ROOT, env=env,
                     stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
             children.append((process, name, port))
-            if index < 4:
+            if index < 2:
                 wait_ready(process, name, port)
         for process, name, port in children[2:]:
             wait_ready(process, name, port)
