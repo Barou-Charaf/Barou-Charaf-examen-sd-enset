@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 @SpringBootTest(properties={"axon.axonserver.enabled=false","spring.datasource.url=jdbc:h2:mem:transfers;DB_CLOSE_DELAY=-1",
 "spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters=false)
 @Import(TransferIntegrationTest.LookupConfig.class)
 class TransferIntegrationTest {
     @TestConfiguration static class LookupConfig {

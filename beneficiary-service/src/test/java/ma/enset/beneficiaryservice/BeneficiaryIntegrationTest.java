@@ -21,7 +21,7 @@ import java.time.Duration;
     "spring.datasource.username=sa", "spring.datasource.password=",
     "spring.jpa.hibernate.ddl-auto=create-drop"
 })
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters=false)
 class BeneficiaryIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
