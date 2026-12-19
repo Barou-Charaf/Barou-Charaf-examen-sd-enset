@@ -56,6 +56,9 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:18080
         run: npm test
+      - name: Collect redacted deployment diagnostics
+        if: failure()
+        run: python3 scripts/collect-ci-diagnostics.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,6 +67,8 @@ jobs:
           path: |
             **/target/surefire-reports/*.txt
             angular-frontend/test-results/
+            .local-run/ci-diagnostics/
+          include-hidden-files: true
       - name: Remove disposable CI deployment
         if: always()
         run: docker compose --env-file .env -f compose.yml down --volumes --remove-orphans
