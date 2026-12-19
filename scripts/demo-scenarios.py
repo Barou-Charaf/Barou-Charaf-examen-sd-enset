@@ -25,13 +25,16 @@ def login(username,password,issuer):
         with urllib.request.urlopen(issuer+'/protocol/openid-connect/token',data=data,timeout=30) as r:return json.load(r)['access_token']
     except Exception:raise RuntimeError('Connexion Keycloak impossible pour '+username) from None
 
-def eventually(action,condition=lambda x:x[0]==200,seconds=60):
+def eventually(action,condition=lambda x:x[0]==200,seconds=60,description='Projection'):
     deadline=time.monotonic()+seconds
+    value=None
     while time.monotonic()<deadline:
         value=action()
         if condition(value):return value
         time.sleep(1)
-    raise AssertionError('Projection/notification non disponible dans le délai prévu')
+    status=value[0] if value is not None else 'aucune réponse'
+    count=len(value[1]) if value is not None and isinstance(value[1],list) else 'non applicable'
+    raise AssertionError(f'{description} indisponible après {seconds}s (HTTP={status}, éléments={count})')
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--url',default='http://localhost:8080');args=p.parse_args()
@@ -51,7 +54,7 @@ def main():
     assert http(base+'/advisor/credits/'+ref+'/decision',client,'PATCH',decision)[0]==403
     assert http(base+'/advisor/credits/'+ref+'/decision',advisor,'PATCH',decision)[0]==204
     eventually(lambda:http(base+'/credits/'+ref,client),lambda v:v[0]==200 and v[1]['status']=='ACCEPTED')
-    _,notes=eventually(lambda:http(base+'/notifications',client),lambda v:v[0]==200 and any(n['reference']==ref for n in v[1]))
+    _,notes=eventually(lambda:http(base+'/notifications',client),lambda v:v[0]==200 and any(n['reference']==ref for n in v[1]),description='Notification Kafka ACCEPTED')
     note=next(n for n in notes if n['reference']==ref)
     assert http(base+'/notifications/'+note['eventId']+'/read',other,'PATCH')[0]==404
     assert http(base+'/notifications/'+note['eventId']+'/read',client,'PATCH')[0]==204
@@ -63,7 +66,7 @@ def main():
     assert rejected_status==201
     rejected_ref=rejected['reference'];eventually(lambda:http(base+'/credits/'+rejected_ref,client))
     assert http(base+'/advisor/credits/'+rejected_ref+'/decision',advisor,'PATCH',{'status':'REJECTED','reason':'Démonstration : justificatifs insuffisants'})[0]==204
-    eventually(lambda:http(base+'/notifications',client),lambda v:v[0]==200 and sum(n['reference']==rejected_ref and n['status']=='REJECTED' for n in v[1])==1)
+    eventually(lambda:http(base+'/notifications',client),lambda v:v[0]==200 and sum(n['reference']==rejected_ref and n['status']=='REJECTED' for n in v[1])==1,description='Notification Kafka REJECTED unique')
     # Existing CQRS flows remain functional through the secured gateway.
     _,beneficiary=http(base+'/beneficiaries',client,'POST',{'firstName':'Demo','lastName':'Integration','rib':'123456789012345678901234','personType':'PHYSICAL'})
     bid=beneficiary['id'];eventually(lambda:http(base+'/beneficiaries/'+bid,client))

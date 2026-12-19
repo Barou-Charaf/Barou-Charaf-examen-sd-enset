@@ -169,6 +169,12 @@ ensemble ; l'outbox attend l'acquittement Kafka. La notification est persistée
 avant l'acquittement du consommateur. La reprise est garantie tant que les
 événements sont conservés dans Kafka (rétention locale : 7 jours).
 
+Le service de crédit crée explicitement les topics avec trois partitions. La
+création automatique par le broker et les consommateurs est désactivée pour
+éviter une création concurrente avec un nombre de partitions différent lors du
+premier démarrage. En Compose, le service de notifications démarre après le
+service de crédit.
+
 ## Telegram et MCP
 
 1. Renseigner les trois variables Telegram dans `.env`, puis redémarrer le chatbot.
